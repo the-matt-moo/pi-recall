@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.5] - 24-10-2026
+
+### Fixed
+- Skip custom-message runs without a user prompt to prevent prompt history and auto-naming crashes.
+
 ## [0.5.4] - 21-09-2026
 
 ### Changed

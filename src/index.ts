@@ -545,6 +545,9 @@ export default function piRecall(pi: ExtensionAPI) {
   };
 
   pi.on("before_agent_start", (event, ctx) => {
+    // Custom-message runs have no user prompt to record or use for naming.
+    if (!("prompt" in event) || typeof event.prompt !== "string") return;
+
     // Skip slash commands (/reload, /sessions, etc.)
     if (event.prompt.startsWith("/")) return;
 

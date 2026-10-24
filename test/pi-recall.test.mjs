@@ -101,7 +101,7 @@ test("configured auto-name model must be scoped; otherwise use the active sessio
   assert.equal(normalizeSessionName('Title: "Refactor Session Picker"'), "Refactor Session Picker");
 });
 
-test("auto-naming runs after the first settled turn with the configured scoped model", async () => {
+test("prompt hook skips custom messages and auto-names user prompts after settling", async () => {
   const output = mkdtempSync(join(tmpdir(), "pi-history-build-"));
   execFileSync(process.execPath, [resolve("node_modules/typescript/bin/tsc"), "src/index.ts", "--outDir", output, "--module", "NodeNext", "--moduleResolution", "NodeNext", "--target", "ES2022", "--skipLibCheck"], { cwd: resolve("."), stdio: "pipe" });
   cpSync(resolve("src/core.mjs"), join(output, "core.mjs"));
@@ -174,7 +174,27 @@ test("auto-naming runs after the first settled turn with the configured scoped m
     JSON.stringify({ type: "session_info", name: "Inventory lookup" }),
   ].join("\n"));
   try {
-    await handlers.get("before_agent_start")({ prompt: "Add session search", images: [] }, ctx);
+    const beforeStart = handlers.get("before_agent_start");
+    await beforeStart({
+      type: "before_agent_start",
+      messageType: "custom",
+      message: { role: "custom", customType: "test", content: "Background update", display: false },
+    }, ctx);
+    await handlers.get("agent_settled")({}, ctx);
+    assert.deepEqual(loadRecords(), [], "custom messages must not enter prompt history");
+    assert.equal(calledModel, undefined, "custom messages must not trigger auto-naming");
+    assert.equal(name, undefined);
+
+    await beforeStart({ messageType: "user", prompt: "/reload" }, ctx);
+    assert.deepEqual(loadRecords(), [], "slash commands must still be skipped");
+
+    await beforeStart({ messageType: "user", prompt: "Check user prompt history", images: [{}] }, ctx);
+    assert.equal(loadRecords()[0].imageCount, 1);
+    deletePromptRecord(loadRecords()[0]);
+
+    // Older Pi versions emit user prompts without messageType.
+    await beforeStart({ prompt: "Add session search", images: [] }, ctx);
+    assert.deepEqual(loadRecords().map((record) => record.prompt), ["Add session search"]);
     await handlers.get("agent_settled")({}, ctx);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(calledModel, configured);
